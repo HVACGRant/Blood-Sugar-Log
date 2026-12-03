@@ -43,6 +43,11 @@ button{cursor:pointer}
 .brand{display:flex;align-items:center;gap:10px}
 .brand img{width:34px;height:34px;border-radius:9px}
 .brand h1{font-size:21px;margin:0;font-weight:700;letter-spacing:-.01em}
+.sync{font-size:12.5px;font-weight:600;color:var(--muted);line-height:1.2;min-height:15px}
+.sync.ok{color:var(--ok)}.sync.warn{color:var(--high)}
+.cloud-banner{display:block;width:100%;margin:0 0 12px;padding:12px 14px;border:0;border-radius:14px;
+  background:var(--high-soft);color:var(--ink);font-weight:600;text-align:left;line-height:1.3}
+.cloud-banner b{color:var(--high)}
 .icon-btn{width:44px;height:44px;border-radius:12px;border:0;background:transparent;display:grid;place-items:center;color:var(--muted)}
 .icon-btn svg{width:24px;height:24px}
 main{max-width:560px;margin:0 auto;padding:0 16px}
@@ -180,7 +185,7 @@ input[type=date]{width:100%;border:1.5px solid var(--line);border-radius:12px;ba
 <body>
 
 <header class="top">
-  <div class="brand"><img id="brandIcon" alt=""><h1 id="appTitle">Sugar Log</h1></div>
+  <div class="brand"><img id="brandIcon" alt=""><div><h1 id="appTitle">Sugar Log</h1><div class="sync" id="syncLine"></div></div></div>
   <button class="icon-btn" id="openSettings" aria-label="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
   </button>
@@ -189,6 +194,7 @@ input[type=date]{width:100%;border:1.5px solid var(--line);border-radius:12px;ba
 <main>
   <!-- LOG -->
   <section id="tab-log" class="tab active">
+    <button type="button" class="cloud-banner" id="cloudBanner" hidden><b>⚠ Only saved on this phone.</b><br>Tap here to sign in with Google so every reading saves online automatically.</button>
     <div class="card ins-card" id="insCard">
       <div class="ins-main">
         <div class="ins-label">Insulin today<span id="insDay"></span></div>
@@ -297,6 +303,9 @@ input[type=date]{width:100%;border:1.5px solid var(--line);border-radius:12px;ba
     <div class="btn-list" style="margin-top:10px"><button type="button" id="iHold"></button></div>
     <p class="small-note" id="iNote"></p>
     <p class="small-note">Follow the dose plan her doctor gave — this just keeps count.</p>
+    <div class="subhead" style="color:var(--ink)">Online saving</div>
+    <p class="small-note" id="cloudNote"></p>
+    <div class="btn-list"><button type="button" id="cloudBtn" hidden></button></div>
     <div class="subhead" style="color:var(--ink)">Data</div>
     <div class="btn-list">
       <button type="button" id="backupBtn">Back up all readings</button>
@@ -304,7 +313,7 @@ input[type=date]{width:100%;border:1.5px solid var(--line);border-radius:12px;ba
       <button type="button" class="warn" id="clearBtn">Erase everything</button>
     </div>
     <p class="small-note" id="backupNote"></p>
-    <p class="small-note">Readings are stored only on this phone. Back up now and then so nothing is lost if the phone is replaced.</p>
+    <p class="small-note">A backup file is an extra copy you can keep anywhere, on top of online saving.</p>
     <div class="actions"><button class="primary" value="close">Done</button></div>
   </form>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
@@ -431,9 +440,11 @@ settings.insulin=Object.assign({on:true,start:'2026-11-10',startUnits:10,step:1,
 let doses=load(DKEY,[]);
 let editingId=null,ctx='',range=14,whenTouched=false;
 
+let onPersist=null,cloudUser=null;
 function persist(){
   try{localStorage.setItem(KEY,JSON.stringify(entries));localStorage.setItem(SKEY,JSON.stringify(settings));localStorage.setItem(DKEY,JSON.stringify(doses))}
   catch(e){toast('Could not save — browser storage is blocked')}
+  if(onPersist)onPersist();
 }
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -832,30 +843,246 @@ $('#restoreFile').addEventListener('change',async e=>{
 });
 $('#clearBtn').addEventListener('click',()=>{
   if(!entries.length&&!doses.length){toast('Already empty');return}
-  if(!confirm(`Erase all ${entries.length} readings and ${doses.length} insulin doses from this phone?`))return;
+  if(!confirm(`Erase all ${entries.length} readings and ${doses.length} insulin doses from this phone${cloudUser?' AND from online':''}?`))return;
   if(!confirm('Are you sure? This can’t be undone unless you have a backup.'))return;
   entries=[];doses=[];persist();renderAll();toast('Everything erased');
 });
 
-/* ---------- earlier readings (added once, won't come back if deleted) ---------- */
-const SEED=[ // [id, year, month(0-11), day, hour, min, value, when, notes]
-  ['seed-2026-11-06-a',2026,10,6, 8, 0,273,'Fasting','Morning (time approximate)'],
-  ['seed-2026-11-06-b',2026,10,6,12,30,300,'','Lunch (time approximate)'],
-  ['seed-2026-11-06-c',2026,10,6,19,59,395,'After meal','After dinner'],
-  ['seed-2026-11-06-d',2026,10,6,22, 4,325,'',''],
-  ['seed-2026-11-07-a',2026,10,7, 9,40,276,'Fasting',''],
-  ['seed-2026-11-07-b',2026,10,7,13,14,234,'','Two eggs, 1 slice cheese'],
-  ['seed-2026-11-07-c',2026,10,7,14,44,214,'','Lemon shrimp and broccoli'],
-  ['seed-2026-11-07-d',2026,10,7,16,46,183,'',''],
+/* ---------- earlier log (Nov 6 – Dec 1 backup), added once; deleted items won't come back ---------- */
+const EARLIER_READINGS=[ // [id, value, time(ms), when, notes]
+  ["seed-2026-11-06-a", 273, 1793980800000, "Fasting", "Morning (time approximate)"],
+  ["seed-2026-11-06-b", 300, 1793997000000, "", "Lunch (time approximate)"],
+  ["seed-2026-11-06-c", 395, 1794023940000, "After meal", "After dinner"],
+  ["seed-2026-11-06-d", 325, 1794031440000, "", ""],
+  ["seed-2026-11-07-a", 276, 1794073200000, "Fasting", ""],
+  ["seed-2026-11-07-b", 234, 1794086040000, "", "Two eggs, 1 slice cheese"],
+  ["seed-2026-11-07-c", 214, 1794091440000, "", "Lemon shrimp and broccoli"],
+  ["seed-2026-11-07-d", 183, 1794098760000, "", ""],
+  ["mwme00e41sj1v", 220, 1795022415868, "Fasting", ""],
+  ["mwn27k1ia3b7l", 167, 1795063078710, "Before meal", ""],
+  ["mwnrjn7n2wrel", 189, 1795105633090, "Fasting", ""],
+  ["mwnxxxrkegwq9", 286, 1795116377648, "After meal", "Ate @10:10am"],
+  ["mwquaf5f7mxgk", 145, 1795291640115, "Fasting", ""],
+  ["mwrcuo9de8crp", 126, 1795322818128, "After meal", "Shrimp and broccoli 6:30pm"],
+  ["mwsak6ni65k9x", 154, 1795379435694, "Fasting", ""],
+  ["mwss4ge9fuvf2", 134, 1795404660000, "After meal", ""],
+  ["mwswn457t1xg5", 139, 1795408800000, "", "Gave insulin and maybe hit a vain"],
+  ["mwtid00tp87xk", 152, 1795453003613, "Fasting", ""],
+  ["mwu7gqr9s0s38", 119, 1795495168629, "After meal", "Chicken and nuts and protein shake"],
+  ["mwux2r6ld4vmf", 165, 1795538186013, "Fasting", ""],
+  ["mwvmfsu22c2jf", 137, 1795580785082, "", ""],
+  ["mwwilyw20ygpm", 161, 1795634820578, "Fasting", ""],
+  ["mwx27f69tv0r1", 177, 1795667734161, "After meal", ""],
+  ["mwxvvm3pveadf", 154, 1795717560000, "Fasting", ""],
+  ["mwyf55sb30qx5", 156, 1795749929867, "", "10 minutes after turkey dinner and pie with ice cream"],
+  ["mwyhj1zpbkbzs", 200, 1795753937365, "After meal", ""],
+  ["mwzdiysgqkcfv", 157, 1795807680928, "Fasting", ""],
+  ["mwzxcmlsily50", 198, 1795840977520, "After meal", "Turkey and pumpkin pie"],
+  ["mx1cxsjvd07hv", 171, 1795889880000, "Fasting", ""],
+  ["mx1cri993k589", 162, 1795927332140, "After meal", ""],
+  ["mx27oza9wfdoq", 159, 1795979282337, "Fasting", ""],
+  ["mx2s4f516t5dk", 177, 1796013595045, "", ""],
+  ["mx47nzpnpklod", 130, 1796100120000, "After meal", "Eggs and pickled jalapeños"],
+  ["mx50db3cpstyy", 173, 1796148378984, "Fasting", ""],
+  ["mx5mu0pvrp5gi", 136, 1796186110243, "", "5 tacos"]
 ];
-(function seedOnce(){
-  if(settings.seeded)return;
-  const have=new Set(entries.map(e=>e.id));
-  for(const [id,y,mo,d,h,mi,value,ctx,notes] of SEED){
-    if(!have.has(id))entries.push({id,value,ts:new Date(y,mo,d,h,mi).getTime(),ctx,notes});
+const EARLIER_DOSES=[ // [id, units, time(ms)]
+  ["mwohwms1l4imp", 22, 1795149909073],
+  ["mwpx3unwqxh19", 23, 1795235906300],
+  ["mwrcpuozk41jv", 24, 1795322593188],
+  ["mwss3he7u1lu2", 25, 1795408889552],
+  ["mwu7gx5uesqep", 26, 1795495176930],
+  ["mwvmivrzgfjqp", 27, 1795580928863],
+  ["mwx2baqlcyfyp", 28, 1795667915037],
+  ["mwyhq6g2szc3s", 29, 1795754269730],
+  ["mwzxj38h1574x", 30, 1795841279010],
+  ["mx1cvqo1o3bxr", 30, 1795927529665],
+  ["mx2s9nan7wz4y", 30, 1796013838895],
+  ["mx5myme57fzcc", 30, 1796186324957]
+];
+const EARLIER_SETTINGS={"low": 70, "high": 100, "insulin": {"on": true, "start": "2026-11-28", "startUnits": 30, "step": 0, "max": null, "holdFrom": null}};
+(function addEarlierLog(){
+  if((settings.seeded||0)>=2)return;
+  const fresh=!entries.length&&!doses.length;
+  const have=new Set(entries.map(e=>e.id)),haveD=new Set(doses.map(d=>d.id));
+  for(const [id,value,ts,ctx,notes] of EARLIER_READINGS)if(!have.has(id))entries.push({id,value,ts,ctx,notes});
+  for(const [id,units,ts] of EARLIER_DOSES)if(!haveD.has(id))doses.push({id,units,ts});
+  if(fresh){ // phone had nothing: bring back her target range and insulin plan too
+    settings.low=EARLIER_SETTINGS.low;settings.high=EARLIER_SETTINGS.high;
+    settings.insulin=Object.assign({},settings.insulin,EARLIER_SETTINGS.insulin);
   }
-  settings.seeded=1;persist();
+  settings.seeded=2;persist();
 })();
+
+/* ---------- online saving (Firebase, same project as Recipe Box) ---------- */
+const FB_CONFIG={
+  apiKey:"AIzaSyD4uueU3L_QX0rmDKUmM4zVj9Yu3TSEki0",
+  authDomain:"simple-recipe-box.firebaseapp.com",
+  databaseURL:"https://simple-recipe-box-default-rtdb.firebaseio.com",
+  projectId:"simple-recipe-box",
+  storageBucket:"simple-recipe-box.firebasestorage.app",
+  messagingSenderId:"393566171893",
+  appId:"1:393566171893:web:3e5feb19c3a4949bf78bbc"
+};
+const YKEY='sugarlog.sync.v1';
+let sync=Object.assign({uid:null,dirty:true,sE:[],sD:[],delE:[],delD:[]},load(YKEY,{}));
+const saveSync=()=>{try{localStorage.setItem(YKEY,JSON.stringify(sync))}catch(e){}};
+let fbState='loading',db=null,userRef=null,gotRemote=false,online=navigator.onLine,pushing=false,pushT=null,ver=0,lastRemote=null;
+const cleanE=o=>o&&Number.isFinite(+o.value)&&Number.isFinite(+o.ts)?{id:String(o.id),value:Math.round(+o.value),ts:+o.ts,ctx:String(o.ctx||''),notes:String(o.notes||'')}:null;
+const cleanD=o=>o&&Number.isFinite(+o.units)&&Number.isFinite(+o.ts)?{id:String(o.id),ts:+o.ts,units:Math.round(+o.units)}:null;
+const sigOf=()=>JSON.stringify({low:settings.low,high:settings.high,name:settings.name,insulin:settings.insulin});
+let prevE=new Set(entries.map(x=>x.id)),prevD=new Set(doses.map(x=>x.id)),lastSig=sigOf(),applyingRemote=false;
+
+onPersist=()=>{
+  const nE=new Set(entries.map(x=>x.id)),nD=new Set(doses.map(x=>x.id));
+  if(!applyingRemote){
+    for(const id of prevE)if(!nE.has(id)&&!sync.delE.includes(id))sync.delE.push(id);
+    for(const id of prevD)if(!nD.has(id)&&!sync.delD.includes(id))sync.delD.push(id);
+    sync.delE=sync.delE.filter(id=>!nE.has(id));sync.delD=sync.delD.filter(id=>!nD.has(id));
+    if(sigOf()!==lastSig){settings.mt=Date.now();try{localStorage.setItem(SKEY,JSON.stringify(settings))}catch(e){}}
+    sync.dirty=true;ver++;saveSync();schedulePush();
+  }
+  prevE=nE;prevD=nD;lastSig=sigOf();renderSync();
+};
+
+const BAKED_E=new Set(EARLIER_READINGS.map(x=>x[0])),BAKED_D=new Set(EARLIER_DOSES.map(x=>x[0]));
+function mergeList(local,remote,synced,del,clean,useRemoteEdits,baked){
+  // Safety: if the online copy is completely empty, never treat that as "everything was deleted" —
+  // keep what's on the phone and upload it again.
+  const remoteEmpty=!Object.keys(remote).length;
+  const S=new Set(remoteEmpty?[]:[...synced,...baked]),T=new Set(del),have=new Set(),out=[];let changed=false;
+  for(const x of local){
+    have.add(x.id);
+    if(!Object.prototype.hasOwnProperty.call(remote,x.id)){
+      if(S.has(x.id)){changed=true;continue} // deleted on another device
+      out.push(x);continue;
+    }
+    const rv=clean(Object.assign({id:x.id},remote[x.id]));
+    if(useRemoteEdits&&rv&&JSON.stringify(rv)!==JSON.stringify(clean(x))){out.push(rv);changed=true}else out.push(x);
+  }
+  for(const id in remote){
+    if(have.has(id)||T.has(id))continue;
+    const rv=clean(Object.assign({id},remote[id]));if(rv){out.push(rv);changed=true}
+  }
+  return {list:out,changed};
+}
+function applyRemote(r){
+  r=r||{};gotRemote=true;lastRemote=r;
+  const rE=r.entries||{},rD=r.doses||{},rS=r.settings;
+  const mE=mergeList(entries,rE,sync.sE,sync.delE,cleanE,!sync.dirty,BAKED_E);
+  const mD=mergeList(doses,rD,sync.sD,sync.delD,cleanD,!sync.dirty,BAKED_D);
+  let changed=mE.changed||mD.changed;
+  if(rS&&(+rS.mt||0)>(+settings.mt||0)){
+    if(Number.isFinite(+rS.low))settings.low=+rS.low;
+    if(Number.isFinite(+rS.high))settings.high=+rS.high;
+    settings.name=String(rS.name||'');
+    if(rS.insulin)settings.insulin=Object.assign({},settings.insulin,rS.insulin,{max:rS.insulin.max??null,holdFrom:rS.insulin.holdFrom??null});
+    settings.mt=+rS.mt;changed=true;
+  }
+  if(changed){
+    entries=mE.list;doses=mD.list;
+    applyingRemote=true;persist();applyingRemote=false;
+    renderAll();if($('#settings').open)fillSettings();
+  }
+  const needPush=sync.dirty||sync.delE.length||sync.delD.length||!rS||(+settings.mt||0)>(+rS.mt||0)||
+    entries.some(x=>!Object.prototype.hasOwnProperty.call(rE,x.id))||doses.some(x=>!Object.prototype.hasOwnProperty.call(rD,x.id));
+  if(needPush){sync.dirty=true;saveSync();push()}
+  else{sync.sE=entries.map(x=>x.id);sync.sD=doses.map(x=>x.id);saveSync()}
+  renderSync();
+}
+function schedulePush(){clearTimeout(pushT);pushT=setTimeout(push,400)}
+function push(){
+  if(!cloudUser||!userRef||!gotRemote||pushing||!sync.dirty)return;
+  pushing=true;const v=ver,u={};
+  const ids={e:entries.map(x=>x.id),d:doses.map(x=>x.id),de:[...sync.delE],dd:[...sync.delD]};
+  for(const x of entries){const c=cleanE(x);if(c)u['entries/'+x.id]=c}
+  for(const x of doses){const c=cleanD(x);if(c)u['doses/'+x.id]=c}
+  for(const id of ids.de)u['entries/'+id]=null;
+  for(const id of ids.dd)u['doses/'+id]=null;
+  u.settings={low:settings.low,high:settings.high,name:settings.name||'',insulin:settings.insulin,mt:+settings.mt||0};
+  renderSync();
+  userRef.update(u).then(()=>{
+    pushing=false;
+    sync.sE=ids.e;sync.sD=ids.d;
+    sync.delE=sync.delE.filter(id=>!ids.de.includes(id));sync.delD=sync.delD.filter(id=>!ids.dd.includes(id));
+    if(ver===v)sync.dirty=false;
+    saveSync();renderSync();if(sync.dirty)schedulePush();
+  }).catch(err=>{
+    pushing=false;
+    if(String(err&&(err.code||err.message)).toLowerCase().includes('permission'))fbState='denied';
+    renderSync();setTimeout(push,15000);
+  });
+}
+function renderSync(){
+  const line=$('#syncLine'),banner=$('#cloudBanner'),note=$('#cloudNote'),btn=$('#cloudBtn');
+  let txt='',cls='';
+  if(fbState==='loading'){txt=online?'Connecting…':'';cls=''}
+  else if(fbState==='failed'){txt='⚠ Not saved online — no connection';cls='warn'}
+  else if(!cloudUser){txt='⚠ Not backed up online';cls='warn'}
+  else if(fbState==='denied'){txt='⚠ Online saving blocked';cls='warn'}
+  else if(sync.dirty&&!online){txt='Offline — will save when connected';cls='warn'}
+  else if(sync.dirty||!gotRemote){txt='Saving online…';cls=''}
+  else{txt='✓ Saved online';cls='ok'}
+  line.textContent=txt;line.className='sync '+cls;
+  banner.hidden=!(fbState==='ready'&&!cloudUser);
+  if(fbState==='failed'||fbState==='loading'){note.textContent='Online saving needs an internet connection. Readings are safe on this phone in the meantime.';btn.hidden=true}
+  else if(cloudUser){note.textContent=`Signed in as ${cloudUser.email||cloudUser.displayName||'Google account'}. Every reading and dose saves online automatically. If this phone is ever reset, open the app, sign in again, and everything comes back.`+(fbState==='denied'?' ⚠ Online saving is being blocked — the Firebase rule for sugarLog needs to be added.':'');btn.hidden=false;btn.textContent='Sign out'}
+  else{note.textContent='Not signed in — readings are only on this phone. Sign in with Google to save them online automatically.';btn.hidden=false;btn.textContent='Sign in with Google'}
+}
+async function signIn(){
+  if(fbState==='loading'||fbState==='failed'){toast('Online saving isn’t loaded — check the internet connection');return}
+  const auth=firebase.auth(),provider=new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({prompt:'select_account'});
+  try{await auth.signInWithPopup(provider)}
+  catch(err){
+    if(err.code==='auth/popup-blocked'||err.code==='auth/operation-not-supported-in-this-environment')return auth.signInWithRedirect(provider);
+    if(err.code==='auth/popup-closed-by-user'||err.code==='auth/cancelled-popup-request')return;
+    toast('Sign-in problem: '+(err.message||err.code));
+  }
+}
+$('#cloudBanner').addEventListener('click',signIn);
+$('#cloudBtn').addEventListener('click',()=>{
+  if(!cloudUser)return signIn();
+  if(confirm('Sign out? Readings stay on this phone but stop saving online.'))firebase.auth().signOut();
+});
+window.addEventListener('online',()=>{online=true;if(fbState==='failed')loadFirebase();renderSync();push()});
+window.addEventListener('offline',()=>{online=false;renderSync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)push()});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+function initCloud(){
+  try{firebase.initializeApp(FB_CONFIG)}catch(e){fbState='failed';renderSync();return}
+  const auth=firebase.auth();db=firebase.database();
+  auth.getRedirectResult().catch(err=>toast('Sign-in problem: '+(err.message||err.code)));
+  let connSeen=false;
+  db.ref('.info/connected').on('value',s=>{if(s.val()){connSeen=true;online=true}else online=connSeen?false:navigator.onLine;renderSync();if(s.val())push()});
+  auth.onAuthStateChanged(user=>{
+    if(userRef){userRef.off();userRef=null}
+    gotRemote=false;cloudUser=user||null;fbState='ready';
+    if(user){
+      if(sync.uid!==user.uid){sync.uid=user.uid;sync.sE=[];sync.sD=[];sync.delE=[];sync.delD=[];sync.dirty=true;saveSync()}
+      userRef=db.ref('sugarLog/'+user.uid);
+      userRef.on('value',snap=>{if(fbState==='denied')fbState='ready';applyRemote(snap.val())},err=>{
+        fbState=String(err&&(err.code||err.message)).toLowerCase().includes('permission')?'denied':'ready';renderSync();
+      });
+    }else{sync.sE=[];sync.sD=[];saveSync()}
+    renderSync();
+  });
+}
+function loadFirebase(){
+  fbState='loading';
+  const mods=['app','auth','database'];let i=0;
+  const next=()=>{
+    if(i>=mods.length){initCloud();return}
+    const sc=document.createElement('script');
+    sc.src=`https://www.gstatic.com/firebasejs/10.14.1/firebase-${mods[i++]}-compat.js`;
+    sc.onload=next;sc.onerror=()=>{fbState='failed';renderSync()};
+    document.head.appendChild(sc);
+  };
+  next();
+}
+loadFirebase();
+renderSync();
 
 /* ---------- start ---------- */
 resetForm();renderAll();
